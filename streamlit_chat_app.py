@@ -446,38 +446,51 @@ def build_detailed_plan_prompt(store_name: str, archetype_name: str, archetype_c
     return prompt
 
 
-def call_openai_chat(prompt: str, model: str = 'gpt-4o') -> str:
-    """Call the OpenAI API using the provided prompt.
+def call_openai_chat(prompt: str, model: str = 'gemini-2.5-flash') -> str:
+    """Call the Google Gemini API using the provided prompt.
 
-    The function looks for an API key in the OPENAI_API_KEY environment
+    The function looks for an API key in the GEMINI_API_KEY environment
     variable or in Streamlit secrets.  If no key is found, a message is
     returned instructing the user to set the key.
     """
-    api_key = os.getenv('OPENAI_API_KEY') or st.secrets.get('OPENAI_API_KEY') if hasattr(st, 'secrets') else None
+    api_key = os.getenv('GEMINI_API_KEY') or st.secrets.get('GEMINI_API_KEY') if hasattr(st, 'secrets') else None
     if not api_key:
-        return 'OpenAI API 키가 설정되어 있지 않습니다. secrets.toml 또는 환경변수에 OPENAI_API_KEY를 설정하세요.'
-    url = 'https://api.openai.com/v1/chat/completions'
+        return 'Google Gemini API 키가 설정되어 있지 않습니다. secrets.toml 또는 환경변수에 GEMINI_API_KEY를 설정하세요.'
+    url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
     headers = {
-        'Content-Type': 'application/json',
-        'Authorization': f'Bearer {api_key}'
+        'Content-Type': 'application/json'
     }
     payload = {
-        'model': model,
-        'messages': [
-            {'role': 'system', 'content': '당신은 친절하고 전문적인 한국어 AI 비밀상담사입니다.'},
-            {'role': 'user', 'content': prompt}
+        'system_instruction': {
+            'role': 'system',
+            'parts': [{'text': '당신은 친절하고 전문적인 한국어 AI 비밀상담사입니다.'}]
+        },
+        'contents': [
+            {
+                'role': 'user',
+                'parts': [{'text': prompt}]
+            }
         ],
-        'max_tokens': 800,
-        'temperature': 0.7
+        'generationConfig': {
+            'maxOutputTokens': 800,
+            'temperature': 0.7
+        }
     }
     try:
-        response = requests.post(url, headers=headers, json=payload, timeout=30)
+        response = requests.post(url, headers=headers, params={'key': api_key}, json=payload, timeout=30)
         if response.status_code != 200:
-            return f"OpenAI API 호출 실패: {response.status_code} {response.text}"
+            return f"Google Gemini API 호출 실패: {response.status_code} {response.text}"
         data = response.json()
-        return data['choices'][0]['message']['content'].strip()
+        candidates = data.get('candidates', [])
+        if not candidates:
+            return 'Google Gemini API 응답에 생성된 내용이 없습니다.'
+        parts = candidates[0].get('content', {}).get('parts', [])
+        for part in parts:
+            if 'text' in part:
+                return part['text'].strip()
+        return 'Google Gemini API 응답에서 텍스트를 찾을 수 없습니다.'
     except Exception as e:
-        return f"OpenAI API 호출 중 오류: {e}"
+        return f"Google Gemini API 호출 중 오류: {e}"
 
 
 def main():
@@ -504,8 +517,8 @@ def main():
         st.sidebar.write('검색어를 입력하세요.')
 
     # API key status
-    api_present = bool(os.getenv('OPENAI_API_KEY') or (hasattr(st, 'secrets') and 'OPENAI_API_KEY' in st.secrets))
-    api_message = '✅ OpenAI API 키: 감지됨' if api_present else '🔒 OpenAI API 키: 감지되지 않음'
+    api_present = bool(os.getenv('GEMINI_API_KEY') or (hasattr(st, 'secrets') and 'GEMINI_API_KEY' in st.secrets))
+    api_message = '✅ Google Gemini API 키: 감지됨' if api_present else '🔒 Google Gemini API 키: 감지되지 않음'
     st.sidebar.write(api_message)
 
     # Main title and description
